@@ -1,6 +1,6 @@
 // Mostri: modelli voxel a pezzi, ossa, ferite, smembramento, IA.
 import * as T from 'three';
-import {Vox,Buf,voxMat,glow,hash,rnd,pick,clamp,lerp,lightCube,newCube} from './engine.js';
+import {Vox,Buf,voxMat,glow,hash,rnd,pick,clamp,lerp,lightCube,newCube,indoor} from './engine.js';
 import {flowDir,slide,OPENZ} from './nav.js';
 const S=.036,SK=[[0x7d8c62,0x6b7a54,0x8c9a70,0x58674a],[0x8a9068,0x767c58,0x9ca27c,0x5e6448],[0x64805a,0x54704c,0x769068,0x44583e]];
 const n3=(p,s)=>(x,y,z)=>p[hash(x+s,y*3+s,z+7)*p.length|0];
@@ -65,8 +65,8 @@ export class Horde{
     if(t.boss){const lab=(s,W,H,bg,fg,p,x,y,z,sw)=>{const c=document.createElement('canvas');c.width=128;c.height=W>H*5?20:32;const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,128,40);g.fillStyle=fg;g.font=`900 ${sw}px monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,64,c.height/2+1,124);const x2=new T.CanvasTexture(c);x2.magFilter=T.NearestFilter;x2.colorSpace=T.SRGBColorSpace;const m=new T.Mesh(new T.PlaneGeometry(W,H),new T.MeshBasicMaterial({map:x2,color:0x9a9a9a}));m.position.set(x,y,z);p.add(m);m.castShadow=false};
       lab('SHIFT MANAGER',.46,.085,'#1c304e','#f0e8d0',B[1],0,14.2*S,6.12*S+.001,15);lab('BRAAAAD',.2,.06,'#e8e0c8','#1a1a1a',B[0],-.16,13.2*S,5.6*S,26)}
     return{t,root,hip,mesh,B,mat,u:mat.userData.u,on:false,hole:0,sev:new Uint8Array(10),php:new Float32Array(10),pos:root.position,vis:true}}
-  spawn(k,x,z,wave,mul=1){let e=this.all.find(e=>!e.on&&e.t.k===k)||this.all.find(e=>!e.on&&!e.t.boss);if(!e)return null;const t=e.t;Object.assign(e,{on:true,dead:0,ph:rnd(6),st:0,atk:0,cd:0,stag:0,crawl:false,slow:0,burn:0,spd:t.sp*rnd(1.05,1.35)*(1+Math.min(.5,wave*.022)),machine:!t.boss&&Math.random()<.38,sy:0,vx:0,vz:0,fall:0,talk:rnd(1,6),lt:0,shout:t.boss?5:0,charge:0,hole:0,rise:1,arc:0,tilt:rnd(-.16,.16)});
-    e.max=e.hp=62*t.hp*(1+.12*(wave-1))*mul;e.u.uHP.value.fill(-1);e.u.uHit.value=0;e.sev.fill(0);for(const b of e.B)b.scale.setScalar(1);const L=e.max;e.php.set([L*9,L,L*.34,L*.26,L*.34,L*.26,L*.42,L*.34,L*.42,L*.34]);if(t.boss)e.php.fill(L*9);
+  spawn(k,x,z,wave,mul=1){let e=this.all.find(e=>!e.on&&e.t.k===k)||this.all.find(e=>!e.on&&!e.t.boss);if(!e)return null;const t=e.t;Object.assign(e,{on:true,dead:0,ph:rnd(6),st:0,atk:0,cd:0,stag:0,crawl:false,slow:0,burn:0,spd:t.sp*rnd(1.05,1.35)*(1+Math.min(.5,wave*.022)),machine:!t.boss&&Math.random()<.38,sy:0,vx:0,vz:0,fall:0,talk:rnd(1,6),lt:0,shout:t.boss?5:0,frz:0,cold:0,pow:1+Math.min(1.2,.06*(wave-1)),burnT:0,charge:0,hole:0,rise:1,arc:0,tilt:rnd(-.16,.16)});
+    e.max=e.hp=62*t.hp*(1+.12*(wave-1)+.03*(wave-1)**2)*mul;e.u.uHP.value.fill(-1);e.u.uHit.value=0;e.u.uIce.value=0;e.sev.fill(0);for(const b of e.B)b.scale.setScalar(1);const L=e.max;e.php.set([L*9,L,L*.34,L*.26,L*.34,L*.26,L*.42,L*.34,L*.42,L*.34]);if(t.boss)e.php.fill(L*9);
     e.root.position.set(x,0,z);e.root.rotation.set(0,0,0);e.root.visible=e.mesh.visible=true;lightCube(e.u.uCube.value,x,1.2,z,1);this.live.push(e);return e}
   free(e){e.on=false;e.root.visible=e.mesh.visible=false;const i=this.live.indexOf(e);if(i>=0)this.live.splice(i,1)}
   clear(){for(const e of[...this.live])this.free(e);for(const g of this.gibs){g.life=0;g.m.visible=false}}
@@ -87,16 +87,17 @@ export class Horde{
       if((e.lt-=dt)<0){e.lt=.12;lightCube(e.u.uCube.value,p.x,1.2,p.z,.5)}
       tv.set(p.x,1.1,p.z);e.sph=e.sph||new T.Sphere();e.sph.center.copy(tv);e.sph.radius=1.7*s;e.mesh.visible=frustum.intersectsSphere(e.sph);
       if(e.dead){e.dead+=dt;e.fall=Math.min(1,e.fall+dt*2.6);const f=e.fall*e.fall;e.root.rotation.x=e.fdir*f*1.5;p.y=(e.crawl?0:.13*s*f)-(e.dead>3?(e.dead-3)*.35:0);e.pushx*=.93;e.pushz*=.93;p.x+=e.pushx*dt;p.z+=e.pushz*dt;const k=1-f;for(let i=2;i<6;i+=2)B[i].rotation.x=lerp(B[i].rotation.x,-2.6+i*.2,dt*5);B[6].rotation.x=-.25*f;B[8].rotation.x=.12*f;B[7].rotation.x=.4*k+.2;if(e.dead>4.6)this.free(e);continue}
+      e.cold=Math.max(0,e.cold-dt*.35);e.u.uIce.value+=((e.frz>0?1:Math.min(.6,e.cold*.6))-e.u.uIce.value)*Math.min(1,dt*10);if(e.frz>0){e.frz-=dt;e.vx=e.vz=0;e.atk=0;continue}
       const dx=player.x-p.x,dz=player.z-p.z,pd=Math.hypot(dx,dz);let tx=0,tz=0,go=true,face=null,near=1.05+.35*s;
       e.cd-=dt;e.stag=Math.max(0,e.stag-dt);if((e.talk-=dt)<0){e.talk=rnd(3,8);c.groan(e,pd)}
       const mz=c.machine,md=Math.hypot(p.x-mz.x,p.z-mz.z);
       const wantM=e.machine&&pd>3.2&&!t.boss;
-      let bar=null;for(const b of c.bars)if(b.n>0&&Math.abs(p.x-b.x)<b.w/2+.3&&p.z<.25&&p.z>-1.15){bar=b;break}
-      const playerSame=(player.z>0)===(p.z>-.3);
-      if(e.atk>0){go=false;const was=e.atk;e.atk-=dt*(t.k==='run'?1.6:1.05);if(was>.45&&e.atk<=.45){if(e.tgt==='p'){if(pd<near+.45&&(playerSame||!bar))c.hurt((t.boss?30:t.k==='burg'?20:t.k==='run'?8:11)*(e.crawl?.6:1),p)}else if(e.tgt==='m')c.hitMachine(t.boss?9:3.2);else if(e.bar&&e.bar.n>0)c.hitBar(e.bar,e)}
-        face=e.tgt==='p'?[dx,dz]:e.tgt==='m'?[mz.x-p.x,mz.z-p.z]:[0,1]}
-      else if(pd<near&&e.cd<0&&(playerSame||!bar)){if(t.boom){c.explodeZ(e);continue}e.atk=1;e.cd=.35;e.tgt='p'}
-      else if(bar&&p.z<0&&!(pd<near)){if(e.cd<0){e.atk=1;e.cd=t.boss?0:.5;e.tgt='b';e.bar=bar}go=p.z<-.95;face=[0,1]}
+      let bar=null;for(const b of c.bars)if(b.n>0&&(b.door?Math.abs(p.z-b.z)<b.w/2+.3&&p.x>11.1&&p.x<12.6:Math.abs(p.x-b.x)<b.w/2+.3&&p.z<.25&&p.z>-1.15)){bar=b;break}
+      const playerSame=indoor(player.x,player.z)===indoor(p.x,p.z),reach=pd<near+.45&&(playerSame||!bar)&&c.los(p,dx,dz,pd),bf=b=>b.door?[-1,0]:[0,1];
+      if(e.atk>0){go=false;const was=e.atk;e.atk-=dt*(t.k==='run'?1.6:1.05);if(was>.45&&e.atk<=.45){if(e.tgt==='p'){if(reach)c.hurt((t.boss?30:t.k==='burg'?20:t.k==='run'?8:11)*(e.crawl?.6:1)*e.pow,p,e)}else if(e.tgt==='m')c.hitMachine((t.boss?9:3.2)*e.pow);else if(e.bar&&e.bar.n>0)c.hitBar(e.bar,e)}
+        face=e.tgt==='p'?[dx,dz]:e.tgt==='m'?[mz.x-p.x,mz.z-p.z]:bf(e.bar)}
+      else if(pd<near&&e.cd<0&&reach){if(t.boom){c.explodeZ(e);continue}e.atk=1;e.cd=.35;e.tgt='p'}
+      else if(bar&&(bar.door?p.x>11.2:p.z<0)&&!(pd<near&&reach)){if(e.cd<0){e.atk=1;e.cd=t.boss?0:.5;e.tgt='b';e.bar=bar}go=bar.door?p.x>12.15:p.z<-.95;face=bf(bar)}
       else if(wantM&&md<1.75){if(e.cd<0){e.atk=1;e.cd=.6;e.tgt='m'}go=false;face=[mz.x-p.x,mz.z-p.z]}
       if(t.boss&&!e.atk){e.shout-=dt;if(e.shout<0&&e.shout>-1.5){if(!e.did){e.did=1;c.bossShout(e)}go=false;face=[dx,dz]}else if(e.shout<-1.5){e.shout=rnd(9,12);e.did=0;e.charge=2.6}e.charge=Math.max(0,e.charge-dt)}
       const shouting=t.boss&&e.shout<0;
@@ -114,6 +115,6 @@ export class Horde{
       B[0].rotation.set(lerp(.16+run*.32+at*.28-st*.8,1.38,C),q*.10*A+at*.12,e.tilt*.5+q*.07*A);B[1].rotation.set(lerp(-.12-run*.25+st*.7+(shouting?-.25:0),-1.05,C),Math.sin(e.ph*.37)*.22,e.tilt*1.4+q2*.09);
       const arm=run?-.9:-1.32;B[2].rotation.set(lerp(arm+q*(run?.75:.14)-at*1.0,-2.7+q*.55,C),0,.10);B[4].rotation.set(lerp((t.o.cup?-.7:shouting?-1.5:arm)-q*(run?.75:.14)-at*1.15,-2.7-q*.55,C),shouting?.35:0,-.10);B[3].rotation.x=lerp(-.28-run*.5,-.2-q*.2,C);B[5].rotation.x=lerp(t.o.cup?-.55:shouting?-.75:-.28-run*.5,-.2+q*.2,C);
       const lg=.5+run*.35;B[6].rotation.set(lerp(-q*lg*A,.1+q*.2,C),0,.02);B[8].rotation.set(lerp(q*lg*A,.1-q*.2,C),0,-.02);B[7].rotation.x=lerp(Math.max(0,q2)*.95*A+.06,.15,C);B[9].rotation.x=lerp(Math.max(0,-q2)*.95*A+.06,.15,C)}
-    for(const g of this.gibs)if(g.life>0){g.life-=dt;const p=g.m.position;g.v.y-=13*dt;p.addScaledVector(g.v,dt);if(p.y<.1){p.y=.1;if(g.v.y<-1.2)c.splat(p.x,p.z,.5);g.v.y*=-.32;g.v.x*=.6;g.v.z*=.6;g.w.multiplyScalar(.5)}if(p.z>.3||p.z<-.3){if(p.z<14&&p.z>.3)p.x=clamp(p.x,-10.7,10.7)}g.m.rotation.x+=g.w.x*dt;g.m.rotation.y+=g.w.y*dt;g.m.rotation.z+=g.w.z*dt;if(g.life<.6)g.m.scale.multiplyScalar(1-dt*4);if(g.life<=0)g.m.visible=false}}
+    for(const g of this.gibs)if(g.life>0){g.life-=dt;const p=g.m.position;g.v.y-=13*dt;p.addScaledVector(g.v,dt);if(p.y<.1){p.y=.1;if(g.v.y<-1.2)c.splat(p.x,p.z,.5);g.v.y*=-.32;g.v.x*=.6;g.v.z*=.6;g.w.multiplyScalar(.5)}g.m.rotation.x+=g.w.x*dt;g.m.rotation.y+=g.w.y*dt;g.m.rotation.z+=g.w.z*dt;if(g.life<.6)g.m.scale.multiplyScalar(1-dt*4);if(g.life<=0)g.m.visible=false}}
   kill(e,dx,dz,force){e.dead=.001;e.fall=0;e.atk=0;const y=e.root.rotation.y,fw=dx*Math.sin(y)+dz*Math.cos(y);e.fdir=fw<0?-1:1;e.pushx=dx*force;e.pushz=dz*force}
 }

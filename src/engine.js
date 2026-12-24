@@ -12,12 +12,21 @@ const LIN=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;LIN[i]=c<=.
 // ---------- Luci statiche ----------
 export const LIGHTS=[];
 export const OPEN=[[-7.5,-3.5],[-1.6,1.6],[3.5,7.5]];export const OPEN_H=3;
-export function addLight(x,y,z,color,int,range){const c=new T.Color(color);LIGHTS.push({x,y,z,r:c.r*int,g:c.g*int,b:c.b*int,range})}
+// Edificio: scatola [-BX,BX] x [0,BZ]; aperture sul davanti (OPEN) e porta laterale a destra (DOOR)
+const BX=11.2,BZ=14.9;export const DOOR={z0:8.1,z1:10.1,h:2.6};
+export const indoor=(x,z)=>z>0&&z<BZ&&x>-BX&&x<BX;
+function walled(ax,ay,az,ai,l){const bi=l.in;if(ai&&bi)return false;const dx=l.x-ax,dy=l.y-ay,dz=l.z-az;let a=0,b=1;
+  if(Math.abs(dx)<1e-6){if(ax<-BX||ax>BX)return false}else{let u=(-BX-ax)/dx,v=(BX-ax)/dx;if(u>v){const s=u;u=v;v=s}if(u>a)a=u;if(v<b)b=v}
+  if(Math.abs(dz)<1e-6){if(az<0||az>BZ)return false}else{let u=-az/dz,v=(BZ-az)/dz;if(u>v){const s=u;u=v;v=s}if(u>a)a=u;if(v<b)b=v}
+  if(a>=b)return false;if(!ai&&!bi)return Math.min(ay+dy*a,ay+dy*b)<5.6;
+  const t=ai?b:a,x=ax+dx*t,y=ay+dy*t,z=az+dz*t;if(z<.01){if(y>OPEN_H)return true;for(const q of OPEN)if(x>q[0]&&x<q[1])return false;return true}
+  return!(x>BX-.01&&y<DOOR.h&&z>DOOR.z0&&z<DOOR.z1)}
+export function addLight(x,y,z,color,int,range){const c=new T.Color(color);LIGHTS.push({x,y,z,r:c.r*int,g:c.g*int,b:c.b*int,range,in:indoor(x,z)})}
 export function sampleLight(x,y,z,nx,ny,nz,out,o=0){
-  const inside=z>0&&Math.abs(x)<11.2;
+  const inside=indoor(x,z);
   const up=.6+.4*ny;let r=(inside?.050:.026)*up,g=(inside?.064:.040)*up,b=(inside?.070:.085)*up;
   for(let i=0;i<LIGHTS.length;i++){const l=LIGHTS[i];let dx=l.x-x,dy=l.y-y,dz=l.z-z;const d2=dx*dx+dy*dy+dz*dz;if(d2>l.range*l.range)continue;
-    if(l.z*z<0){const k=z/(z-l.z),cx=x+dx*k,cy=y+dy*k;if(cy>OPEN_H)continue;let ok=false;for(const q of OPEN)if(cx>q[0]&&cx<q[1])ok=true;if(!ok)continue}
+    if(walled(x,y,z,inside,l))continue;
     const d=Math.sqrt(d2)+1e-4,nl=(nx*dx+ny*dy+nz*dz)/d,w=(nl+.22)/1.22;if(w<=0)continue;
     const f=1-d/l.range,a=w*f*f;r+=l.r*a;g+=l.g*a;b+=l.b*a}
   out[o]=r;out[o+1]=g;out[o+2]=b;return out}
@@ -82,7 +91,7 @@ export function lightCube(cube,x,y,z,k=1){for(let i=0;i<6;i++){const n=AX[i];sam
 /* kind: 'static' (luce nel vertice) | 'dyn' (cubo ambiente); vox: bordi dei cubetti; holes: ferite; gloss: riflessi bagnati */
 export function voxMat({kind='static',vox=true,holes=false,gloss=null,map=null,cube=null,rim=0,scale=.036}={}){
   const m=new T.MeshLambertMaterial({vertexColors:true,map});if(holes)m.side=T.DoubleSide;
-  const u=m.userData.u={uFlash:G.uFlash,uMood:G.uMood,uT:G.uT,uRim:G.uRim,uHit:{value:0},uCube:{value:cube||newCube()}};
+  const u=m.userData.u={uFlash:G.uFlash,uMood:G.uMood,uT:G.uT,uRim:G.uRim,uHit:{value:0},uIce:{value:0},uCube:{value:cube||newCube()}};
   if(holes){u.uHole={value:Array.from({length:8},()=>new T.Vector4(0,0,0,0))};u.uHP={value:new Float32Array(8).fill(-1)};u.uS={value:scale}}
   if(gloss){u.uRP={value:gloss.p};u.uRC={value:gloss.c};u.uWet={value:gloss.wet}}
   const NR=gloss?gloss.p.length:0;
@@ -99,11 +108,11 @@ wp=instanceMatrix*wp;wn=mat3(instanceMatrix)*wn;
 #endif
 wp=modelMatrix*wp;wn=normalize(mat3(modelMatrix)*wn);
 ${kind==='dyn'?`vec3 n2=wn*wn;vB=n2.x*(wn.x>0.?uCube[0]:uCube[1])+n2.y*(wn.y>0.?uCube[2]:uCube[3])+n2.z*(wn.z>0.?uCube[4]:uCube[5]);`:'vB=aL.rgb*8.;'}
-vB*=uMood;if(wp.z<.0)vB+=uFlash*vec3(.55,.7,1.)*(.35+.65*max(0.,wn.y));
+vB*=uMood;if(wp.z<.0||wp.z>14.9||abs(wp.x)>11.3)vB+=uFlash*vec3(.55,.7,1.)*(.35+.65*max(0.,wn.y));
 vG=aL.a*16.;
 ${holes?'vLoc=position-normal.xyz*.004;vPart=skinIndex.x;':''}${gloss?'vW=wp.xyz;':''}}`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vB;varying float vG;varying vec2 vC;uniform float uHit;uniform vec3 uRim;uniform float uT;
+varying vec3 vB;varying float vG;varying vec2 vC;uniform float uHit,uIce;uniform vec3 uRim;uniform float uT;
 ${holes?'varying vec3 vLoc;varying float vPart;uniform vec4 uHole[8];uniform float uHP[8];uniform float uS;':''}
 ${gloss?`varying vec3 vW;uniform vec3 uRP[${NR}];uniform vec3 uRC[${NR}];uniform float uWet;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -117,7 +126,7 @@ else if(near<uS*1.6){diffuseColor.rgb=mix(vec3(.22,.015,.012),vec3(.45,.05,.03),
 ${vox?`{vec2 e=abs(vC-.5)*2.;float m=max(e.x,e.y),w=fwidth(m);diffuseColor.rgb*=1.-.42*smoothstep(.80-w,.86+w,m)*clamp(1.25-w*2.2,0.,1.);}`:''}`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
 totalEmissiveRadiance+=diffuseColor.rgb*(vB+gg);
-${kind==='dyn'?`{vec3 V=normalize(vViewPosition);float f=pow(1.-clamp(abs(dot(normal,V)),0.,1.),3.);totalEmissiveRadiance+=uRim*f*${rim.toFixed(2)}+vec3(1.,.25,.15)*uHit*(.25+f);}`:''}
+${kind==='dyn'?`{vec3 V=normalize(vViewPosition);float f=pow(1.-clamp(abs(dot(normal,V)),0.,1.),3.);totalEmissiveRadiance+=uRim*f*${rim.toFixed(2)}+vec3(1.,.25,.15)*uHit*(.25+f)+vec3(.12,.55,1.)*uIce*(.32+f);}`:''}
 ${gloss?`{vec3 V=normalize(vW-cameraPosition);float n=vn(vW.xz*.55)*.65+vn(vW.xz*1.7)*.35;float pud=smoothstep(.42,.62,n)*uWet+.10+.12*uWet;
 vec3 N=normalize(vec3((vn(vW.xz*9.+uT*.6)-.5)*.05,1.,(vn(vW.zx*9.-uT*.5)-.5)*.05));vec3 R=reflect(V,N);float fr=.25+.75*pow(1.-max(0.,-V.y),2.5);vec3 a=vec3(0.);
 for(int i=0;i<${NR};i++){vec3 L=uRP[i]-vW;float t=max(dot(L,R),0.);vec3 dd=L-R*t;dd.y*=.38;float k=dot(dd,dd)/(.10+t*t*.004);a+=uRC[i]/(1.+k*k*3.5);}
