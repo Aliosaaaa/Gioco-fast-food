@@ -1,2 +1,6 @@
 node_modules/
 package*.json
+strumenti/reel/p9*/
+strumenti/reel/*.mp4
+strumenti/reel/*.pcm
+strumenti/reel/*.jpg
